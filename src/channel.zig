@@ -184,6 +184,14 @@ pub fn Channel(comptime T: type) type {
                 return self.inner.tryPop();
             }
 
+            /// Like `tryRecv`, but blocks until a value is available or the channel is closed.
+            /// Used to iterate over all values until closed.
+            pub fn next(self: Receiver) ?T {
+                return self.recv() catch |err| {
+                    if (err == Error.Closed) return null else unreachable;
+                };
+            }
+
             pub fn close(self: Receiver) void {
                 self.inner.mutex.lock();
                 self.inner.doClose();
