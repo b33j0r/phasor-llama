@@ -25,9 +25,9 @@ const LlamaCppDep = struct {
         const lib = b.addLibrary(.{
             .name = "llama_zig",
             .root_module = b.createModule(.{
-                .root_source_file = b.path("src/root.zig"), // tiny/empty Zig OK
+                .root_source_file = b.path("src/root.zig"), // only used to carry macros/flags; code lives in C/C++
                 .target = self.opts.target,
-                .optimize = self.opts.optimize,
+                .optimize = .ReleaseFast,
             }),
             .linkage = .static,
         });
@@ -35,17 +35,21 @@ const LlamaCppDep = struct {
         // Includes & common macros
         lib.addIncludePath(b.path(include_dir)); // vendor/llama.cpp/include (llama.h, llama-cpp.h)
         lib.addIncludePath(b.path(ggml_dir ++ "/include")); // vendor/llama.cpp/ggml/include
-        lib.addIncludePath(b.path(ggml_dir ++ "/src")); // <-- for ggml-impl.h and ggml-cpu/* headers
-        lib.addIncludePath(b.path(root_dir ++ "/src")); // <-- for unicode.h, llama-*.h in src/
-        lib.root_module.addCMacro("GGML_USE_K_QUANTS", "1");
+        lib.addIncludePath(b.path(ggml_dir ++ "/src/ggml-cpu")); // vendor/llama.cpp/ggml/include
+        lib.addIncludePath(b.path(ggml_dir ++ "/src")); // ggml-impl.h and ggml-cpu/* headers
+        lib.addIncludePath(b.path(root_dir ++ "/src")); // unicode.h, llama-*.h in src/
+
+        if (self.opts.target.result.os.tag == .macos and self.opts.target.result.cpu.arch == .aarch64) {
+            lib.root_module.addCMacro("GGML_USE_K_QUANTS", "0");
+            lib.root_module.addCMacro("GGML_USE_LLAMAFILE", "0");
+        } else {
+            lib.root_module.addCMacro("GGML_USE_K_QUANTS", "1");
+        }
         lib.root_module.addCMacro("GGML_VERSION", "\"phasor-build\"");
         lib.root_module.addCMacro("GGML_COMMIT", "\"local\"");
+        lib.root_module.addCMacro("GGML_USE_CPU", "1");
 
-        // -------------------------
-        // -------------------------
-        // ggml core: compile C where available; add extra TUs if present
-
-        // required core
+        // ggml core
         mustAddOneOf(b, lib, &.{
             ggml_dir ++ "/src/ggml.c",
             ggml_dir ++ "/src/ggml.cpp",
@@ -71,14 +75,53 @@ const LlamaCppDep = struct {
         addIfExists(b, lib, ggml_dir ++ "/src/ggml-common.cpp", &.{"-std=c++17"});
         addIfExists(b, lib, ggml_dir ++ "/src/ggml-blas.c", &.{});
         addIfExists(b, lib, ggml_dir ++ "/src/ggml-blas.cpp", &.{"-std=c++17"});
-        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu.c", &.{});
-        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu.cpp", &.{"-std=c++17"});
+
+        // ggml-cpu backend files
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/ggml-cpu.c", &.{});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/ggml-cpu.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/repack.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/hbm.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/quants.c", &.{});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/traits.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/amx/amx.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/amx/mmq.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/binary-ops.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/unary-ops.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/vec.cpp", &.{"-std=c++17"});
+        addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/ops.cpp", &.{"-std=c++17"});
+
+        // Architecture-specific ggml-cpu files
+        const target_cpu = self.opts.target.result.cpu.arch;
+        switch (target_cpu) {
+            .aarch64 => {
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/arm/cpu-feats.cpp", &.{"-std=c++17"});
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/arm/quants.c", &.{});
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/arm/repack.cpp", &.{"-std=c++17"});
+            },
+            .x86_64 => {
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/x86/cpu-feats.cpp", &.{"-std=c++17"});
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/x86/quants.c", &.{});
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/x86/repack.cpp", &.{"-std=c++17"});
+            },
+            .powerpc64, .powerpc64le => {
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/powerpc/cpu-feats.cpp", &.{"-std=c++17"});
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/powerpc/quants.c", &.{});
+            },
+            .riscv64 => {
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/riscv/quants.c", &.{});
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/riscv/repack.cpp", &.{"-std=c++17"});
+            },
+            .wasm32, .wasm64 => {
+                addIfExists(b, lib, ggml_dir ++ "/src/ggml-cpu/arch/wasm/quants.c", &.{});
+            },
+            else => {},
+        }
+
         addIfExists(b, lib, ggml_dir ++ "/src/ggml-opt.c", &.{});
         addIfExists(b, lib, ggml_dir ++ "/src/ggml-opt.cpp", &.{"-std=c++17"});
         addIfExists(b, lib, ggml_dir ++ "/src/gguf.c", &.{});
         addIfExists(b, lib, ggml_dir ++ "/src/gguf.cpp", &.{"-std=c++17"});
 
-        // -------------------------
         // llama front (vendor/llama.cpp/src/*.cpp)
         const CPP: []const []const u8 = &.{"-std=c++17"};
         addCpp(b, lib, root_dir ++ "/src/llama.cpp", CPP, true);
@@ -128,8 +171,8 @@ const LlamaCppDep = struct {
         // C++ runtime
         switch (self.opts.target.result.os.tag) {
             .windows => {},
-            .macos => lib.linkSystemLibrary("c++"), // libc++
-            else => lib.linkSystemLibrary("stdc++"), // libstdc++
+            .macos => lib.linkSystemLibrary("c++"),
+            else => lib.linkSystemLibrary("stdc++"),
         }
 
         b.installArtifact(lib);
@@ -150,13 +193,13 @@ pub fn build(b: *std.Build) void {
         .use_metal = use_metal,
     };
 
-    // 1) low-level C/C++ lib (llama.cpp + ggml)
+    // 1) low-level C/C++ lib (llama.cpp + ggml) — SINGLE STATIC LIB
     var llama_dep = LlamaCppDep.init(b, opts);
     const llama_lib = llama_dep.compile();
 
-    // 2) phasor-llama Zig library (depends on llama_lib)
+    // 2) Zig module wrapper (Zig-only; NO extra C/C++)
     const phasor_mod = b.addModule("phasor-llama", .{
-        .root_source_file = b.path("src/root.zig"), // re-export your API; import lib/llama/llama.zig inside
+        .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -164,31 +207,8 @@ pub fn build(b: *std.Build) void {
     phasor_mod.addIncludePath(b.path(LlamaCppDep.ggml_dir ++ "/include"));
     phasor_mod.addIncludePath(b.path(LlamaCppDep.ggml_dir ++ "/src"));
     phasor_mod.addIncludePath(b.path(LlamaCppDep.root_dir ++ "/src"));
-    phasor_mod.linkLibrary(llama_lib);
-    phasor_mod.addCMacro("LLAMA_STATIC", "1");
 
-    const phasor_lib = b.addLibrary(.{
-        .name = "phasor-llama",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/root.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
-        .linkage = .static,
-    });
-    phasor_lib.addIncludePath(b.path(LlamaCppDep.include_dir));
-    phasor_lib.addIncludePath(b.path(LlamaCppDep.ggml_dir ++ "/include"));
-    phasor_lib.addIncludePath(b.path(LlamaCppDep.ggml_dir ++ "/src"));
-    phasor_lib.addIncludePath(b.path(LlamaCppDep.root_dir ++ "/src"));
-    phasor_lib.linkLibrary(llama_lib);
-    switch (target.result.os.tag) {
-        .windows => {},
-        .macos => phasor_lib.linkSystemLibrary("c++"),
-        else => phasor_lib.linkSystemLibrary("stdc++"),
-    }
-    b.installArtifact(phasor_lib);
-
-    // 3) demo exe — imports the module; links only the Zig lib
+    // 3) demo exe — imports module; links ONLY llama_zig
     const demo = b.addExecutable(.{
         .name = "phasor-llama-demo",
         .root_module = b.createModule(.{
@@ -198,7 +218,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{.{ .name = "phasor-llama", .module = phasor_mod }},
         }),
     });
-    demo.linkLibrary(phasor_lib);
+    demo.linkLibrary(llama_lib);
     switch (target.result.os.tag) {
         .windows => {},
         .macos => demo.linkSystemLibrary("c++"),
@@ -211,6 +231,7 @@ pub fn build(b: *std.Build) void {
     if (b.args) |args| run.addArgs(args);
     b.step("run", "Run demo").dependOn(&run.step);
 
+    // 4) tests — link the single llama lib too
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/root.zig"),
@@ -218,7 +239,11 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
-    tests.linkLibrary(phasor_lib);
+    tests.addIncludePath(b.path(LlamaCppDep.include_dir));
+    tests.addIncludePath(b.path(LlamaCppDep.ggml_dir ++ "/include"));
+    tests.addIncludePath(b.path(LlamaCppDep.ggml_dir ++ "/src"));
+    tests.addIncludePath(b.path(LlamaCppDep.root_dir ++ "/src"));
+    tests.linkLibrary(llama_lib);
     switch (target.result.os.tag) {
         .windows => {},
         .macos => tests.linkSystemLibrary("c++"),

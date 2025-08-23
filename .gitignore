@@ -9,3 +9,5 @@ docgen_tmp/
 .idea/
 .DS_Store
 local/
+
+models/*.gguf
