@@ -16,7 +16,7 @@ pub fn main() !void {
 
     var model_path: ?[]const u8 = null;
     var n_ctx: u32 = 4096;
-    var n_predict: i32 = 128;
+    var n_predict: i32 = 1024;
 
     // tiny flag parser
     var i: usize = 1;

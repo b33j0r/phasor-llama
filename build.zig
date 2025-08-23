@@ -193,6 +193,13 @@ pub fn build(b: *std.Build) void {
         .use_metal = use_metal,
     };
 
+    // Provide a bootstrap step for submodules
+    const bootstrap_cmd = b.addSystemCommand(&.{
+        "git", "submodule", "update", "--init", "--recursive",
+    });
+    // TODO: add to build step?
+    b.step("bootstrap", "Initialize vendor submodules").dependOn(&bootstrap_cmd.step);
+
     // 1) low-level C/C++ lib (llama.cpp + ggml) — SINGLE STATIC LIB
     var llama_dep = LlamaCppDep.init(b, opts);
     const llama_lib = llama_dep.compile();

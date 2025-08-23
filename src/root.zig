@@ -23,7 +23,7 @@ pub fn backendInit() void {
 }
 
 pub fn backendFree() void {
-    if (@hasDecl(c, "llama_backend_free")) c.llama_backend_free();
+    c.llama_backend_free();
 }
 
 /// Small RAII-ish wrappers so user code stays tidy.
@@ -34,12 +34,7 @@ pub const Model = struct {
         const pz = try alloc.dupeZ(u8, path);
         defer alloc.free(pz);
 
-        const params = if (@hasDecl(c, "llama_model_default_params"))
-            c.llama_model_default_params()
-        else if (@hasDecl(c, "llama_model_params"))
-            c.llama_model_params()
-        else
-            @compileError("llama_model_default_params / llama_model_params not found");
+        const params = c.llama_model_default_params();
 
         const m = c.llama_load_model_from_file(@as([*c]const u8, @ptrCast(pz.ptr)), params);
         if (m == null) return error.LoadModelFailed;
@@ -56,11 +51,8 @@ pub const Model = struct {
     }
 
     pub fn tokenEos(self: *const Model) c.llama_token {
-        if (@hasDecl(c, "llama_token_eos")) {
-            const vocab = c.llama_model_get_vocab(self.ptr.?);
-            return c.llama_token_eos(vocab);
-        }
-        return 2;
+        const vocab = c.llama_model_get_vocab(self.ptr.?);
+        return c.llama_token_eos(vocab);
     }
 };
 
@@ -69,13 +61,7 @@ pub const Ctx = struct {
     model_ptr: ?*c.llama_model, // keep raw C pointer to query vocab/eos
 
     pub fn create(model: *const Model, n_ctx: u32) !Ctx {
-        var cparams = if (@hasDecl(c, "llama_context_default_params"))
-            c.llama_context_default_params()
-        else if (@hasDecl(c, "llama_context_params"))
-            c.llama_context_params()
-        else
-            @compileError("llama_context_default_params / llama_context_params not found");
-
+        var cparams = c.llama_context_default_params();
         if (n_ctx > 0) cparams.n_ctx = n_ctx;
 
         const ctx = c.llama_new_context_with_model(model.ptr, cparams);
