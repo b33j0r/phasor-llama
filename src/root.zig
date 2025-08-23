@@ -1,6 +1,16 @@
 const std = @import("std");
 
-/// Raw C API (vendor/llama.cpp/include/llama.h). We link statically in build.zig.
+const actor = @import("actor.zig");
+const channel = @import("channel.zig");
+
+pub const Channel = channel.Channel;
+
+// Force the semantic analyzer to see the submodules.
+comptime {
+    _ = actor;
+    _ = channel;
+}
+
 pub const c = @cImport({
     @cDefine("LLAMA_STATIC", "1");
     @cInclude("llama.h");
