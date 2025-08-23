@@ -1,5 +1,6 @@
 const std = @import("std");
 const llama = @import("phasor-llama");
+const responder = llama.responder;
 
 pub fn main() !void {
     // var stdout_buffer: [1024]u8 = undefined;
@@ -55,6 +56,11 @@ pub fn main() !void {
     std.debug.assert(ctx.ptr != null);
     std.debug.assert(ctx.model_ptr == model.ptr);
 
+    // Create and spawn the Responder Actor
+    var resp_actor = llama.createResponder(A, &model, &ctx);
+    var actor_handle = try resp_actor.spawn(16, 64); // inbox capacity, outbox capacity
+    defer actor_handle.deinit();
+
     try stdout.print("Loaded. REPL ready. (n_predict={d}, ctx={d})\n", .{ n_predict, n_ctx });
     try stdout.print("Type your message and press Enter. Ctrl-D to exit.\n\n", .{});
     // try stdout.flush();
@@ -94,8 +100,33 @@ pub fn main() !void {
         try stdout.print("assistant> ", .{});
         std.debug.assert(ctx.model_ptr == model.ptr);
 
-        // Stream model output directly to stdout
-        try ctx.generateGreedy(A, prompt_buf.items, n_predict, &stdout);
+        // Send generation command to the Actor
+        const cmd = llama.Command{ .Generate = .{
+            .prompt = prompt_buf.items,
+            .max_tokens = @intCast(n_predict),
+        } };
+        try actor_handle.inbox.send(cmd);
+
+        // Receive and process streaming results
+        var generation_complete = false;
+        while (!generation_complete) {
+            const result = actor_handle.outbox.recv() catch |err| switch (err) {
+                error.Closed => break,
+            };
+
+            switch (result) {
+                .Partial => |partial| {
+                    try stdout.writeAll(partial.text);
+                },
+                .Complete => |_| {
+                    generation_complete = true;
+                },
+                .Error => |err| {
+                    try stdout.print("\nError: {s}\n", .{err.message});
+                    generation_complete = true;
+                },
+            }
+        }
         try stdout.writeByte('\n');
     }
 }
