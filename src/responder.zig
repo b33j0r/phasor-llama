@@ -1,9 +1,10 @@
 //! `Responder` is an `Actor` that handles LLM commands and results.
 
 const std = @import("std");
-const llama = @import("root.zig");
-const Actor = llama.Actor;
-const Channel = llama.Channel;
+const root = @import("root.zig");
+const Actor = root.Actor;
+const Channel = root.Channel;
+const llama = @import("llama");
 
 pub const Command = union(enum) {
     Generate: struct {
