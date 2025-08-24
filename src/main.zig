@@ -1,14 +1,14 @@
 const std = @import("std");
 const llama = @import("phasor-llama");
-const responder = llama.responder;
+
+const post_writergate = @hasDecl(std.fs.File, "stdout");
 
 pub fn main() !void {
     // var stdout_buffer: [1024]u8 = undefined;
     // var stdin_buffer: [1024]u8 = undefined;
 
-    const stdout = std.fs.File.stdout().deprecatedWriter();
-
-    const stdin = std.fs.File.stdin().deprecatedReader();
+    const stdout = if (post_writergate) std.fs.File.stdout().deprecatedWriter() else std.io.getStdOut().writer();
+    const stdin = if (post_writergate) std.fs.File.stdin().deprecatedReader() else std.io.getStdIn().reader();
 
     const A = std.heap.c_allocator;
 
@@ -38,27 +38,34 @@ pub fn main() !void {
         }
     }
     if (model_path == null) {
-        // model_path = "models/Llama-3.2-3B-Instruct-Q5_K_M.gguf";
-        model_path = "models/rocket-3b.Q5_0.gguf";
+        model_path = "local/Llama-3.2-3B-Instruct-Q5_K_M.gguf";
+        //model_path = "local/rocket-3b.Q5_0.gguf";
         std.log.info("using default model: {s}", .{model_path.?});
     }
 
     // llama.cpp backend + model/context setup
-    llama.backendInit();
-    defer llama.backendFree();
+    var backend = llama.Llama.init();
+    defer backend.deinit();
 
-    var model = try llama.Model.load(A, model_path.?);
+    var loader = llama.ModelLoader.default();
+
+    var model = try loader.load();
     defer model.deinit();
 
-    var ctx = try llama.Ctx.create(&model, n_ctx);
+    var ctx = try llama.Context.init(&model, n_ctx);
     defer ctx.deinit();
 
-    std.debug.assert(ctx.ptr != null);
-    std.debug.assert(ctx.model_ptr == model.ptr);
+    var sampler = try llama.Sampler.default();
+    defer sampler.deinit();
 
     // Create and spawn the Responder Actor
-    var resp_actor = llama.createResponder(A, &model, &ctx);
-    var actor_handle = try resp_actor.spawn(16, 64); // inbox capacity, outbox capacity
+    var responder_ctx = llama.ResponderContext{
+        .allocator = A,
+        .ctx = &ctx,
+        .sampler = &sampler,
+    };
+    var resp_actor = llama.ResponderActor.init(A, llama.ResponderContext.work);
+    var actor_handle = try resp_actor.spawn(&responder_ctx, 16, 16);
     defer actor_handle.deinit();
 
     try stdout.print("Loaded. REPL ready. (n_predict={d}, ctx={d})\n", .{ n_predict, n_ctx });
@@ -66,7 +73,6 @@ pub fn main() !void {
     // try stdout.flush();
 
     var first_turn = true;
-    std.debug.assert(ctx.model_ptr == model.ptr);
 
     while (true) {
         if (first_turn) {
@@ -75,7 +81,6 @@ pub fn main() !void {
         } else {
             try stdout.print("\nuser> ", .{});
         }
-        std.debug.assert(ctx.model_ptr == model.ptr);
 
         // Flush via the owner, not the AnyWriter vtable
         // try stdout.flush();
@@ -98,12 +103,10 @@ pub fn main() !void {
         );
 
         try stdout.print("assistant> ", .{});
-        std.debug.assert(ctx.model_ptr == model.ptr);
 
         // Send generation command to the Actor
         const cmd = llama.Command{ .Generate = .{
             .prompt = prompt_buf.items,
-            .max_tokens = @intCast(n_predict),
         } };
         try actor_handle.inbox.send(cmd);
 
@@ -137,7 +140,7 @@ fn printHelp() void {
         \\  zig build run -- [--model /path/to/model.gguf] [--ctx 4096] [--n 128]
         \\
         \\Options:
-        \\  --model   Model file path (default: models/gemma-3-270m-Q8_0.gguf)
+        \\  --model   Model file path (default: local/gemma-3-270m-Q8_0.gguf)
         \\  --ctx     Context size (default: 4096)
         \\  --n       Max new tokens (default: 128)
         \\

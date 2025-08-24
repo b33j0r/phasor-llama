@@ -6,12 +6,14 @@ const responder = @import("responder.zig");
 
 pub const Actor = phasor_actor.Actor;
 pub const Channel = phasor_actor.Channel;
-pub const Responder = responder.ResponderActor;
+pub const ResponderActor = responder.ResponderActor;
+pub const ResponderContext = responder.ResponderContext;
+pub const createResponder = responder.createResponder;
 pub const Command = responder.Command;
 pub const Result = responder.Result;
-pub const createResponder = responder.createResponder;
 
 pub const Model = llama.Model;
-pub const Ctx = llama.Ctx;
-pub const backendInit = llama.backendInit;
-pub const backendFree = llama.backendFree;
+pub const ModelLoader = llama.ModelLoader;
+pub const Context = llama.Context;
+pub const Llama = llama.Llama;
+pub const Sampler = llama.Sampler;
