@@ -36,6 +36,10 @@
             .url = "git+https://github.com/b33j0r/llama.zig#fa9981d8f4d60ccf53b50086564d06486d5cdbf0",
             .hash = "llama-0.0.0-CrQ6XerxYQTmatRp9cgfCSOiUbcDxJUkgHrAWA4Dgsmd",
         },
+        .phasor_actor = .{
+            .url = "git+https://github.com/b33j0r/phasor-actor#218d7174995993e4c2403f22fa5430a673c7b843",
+            .hash = "phasor_actor-0.0.0-u96lFpNwAABaLkeIljmF8ACHcJeX55sI5iHUS9ELBYhB",
+        },
     },
     .paths = .{
         "build.zig",

@@ -6,6 +6,10 @@ pub fn build(b: *std.Build) void {
     const use_accelerate = b.option(bool, "accelerate", "Enable Apple Accelerate on macOS") orelse false;
     const use_metal = b.option(bool, "metal", "Enable Metal backend on macOS") orelse false;
 
+    // phasor-actor module
+    const phasor_actor_dep = b.dependency("phasor_actor", .{ .target = target, .optimize = optimize });
+    const phasor_actor_mod = phasor_actor_dep.module("phasor-actor");
+
     // Llama module dependency with build options
     const llama_dep = b.dependency("llama", .{
         .target = target,
@@ -21,7 +25,10 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "llama", .module = llama_module }},
+        .imports = &.{
+            .{ .name = "llama", .module = llama_module },
+            .{ .name = "phasor-actor", .module = phasor_actor_mod },
+        },
     });
 
     // Demo executable
