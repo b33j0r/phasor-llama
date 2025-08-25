@@ -4,9 +4,6 @@ const llama = @import("phasor-llama");
 const post_writergate = @hasDecl(std.fs.File, "stdout");
 
 pub fn main() !void {
-    // var stdout_buffer: [1024]u8 = undefined;
-    // var stdin_buffer: [1024]u8 = undefined;
-
     const stdout = if (post_writergate) std.fs.File.stdout().deprecatedWriter() else std.io.getStdOut().writer();
     const stdin = if (post_writergate) std.fs.File.stdin().deprecatedReader() else std.io.getStdIn().reader();
 
@@ -15,7 +12,7 @@ pub fn main() !void {
     const args = try std.process.argsAlloc(A);
     defer std.process.argsFree(A, args);
 
-    var model_path: ?[]const u8 = null;
+    var model_path: ?[:0]const u8 = null;
     var n_ctx: u32 = 4096;
     var n_predict: i32 = 1024;
 
@@ -47,7 +44,7 @@ pub fn main() !void {
     var backend = llama.Llama.init();
     defer backend.deinit();
 
-    var loader = llama.ModelLoader.default();
+    var loader = llama.ModelLoader.fromPath(model_path.?);
 
     var model = try loader.load();
     defer model.deinit();
