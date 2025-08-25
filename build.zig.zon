@@ -33,8 +33,8 @@
     // internet connectivity.
     .dependencies = .{
         .llama = .{
-            .url = "git+https://github.com/b33j0r/llama.zig#da1086ec7a49eed93bead634269964f5c9e66712",
-            .hash = "llama-0.0.0-CrQ6XbPzYQTH8id1A_4iIRosY8uQg8EbtACN_UU76_r6",
+            .url = "git+https://github.com/b33j0r/llama.zig#15f5222ded8036dc95c5a8fa6726af8eb45b4c75",
+            .hash = "llama-0.0.0-CrQ6XQn4YQTeKqnAc306jxSzac0erRBTkr1wivAGvoYM",
         },
         .phasor_actor = .{
             .url = "git+https://github.com/b33j0r/phasor-actor#8c1e4f909b796c9e0fc6d5265c9fcb01161a9275",

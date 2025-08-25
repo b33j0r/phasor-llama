@@ -30,61 +30,22 @@ pub const ResponderContext = struct {
     ctx: *llama.Context,
     sampler: *llama.Sampler,
 
-    pub const Handler = struct {
-        allocator: std.mem.Allocator,
-        outbox: Channel(Result).Sender,
-        ctx: *llama.Context,
-        sampler: *llama.Sampler,
-
-        /// Non-capturing callback passed into the llama pipeline for streaming tokens.
-        pub fn onProgress(self: *Handler, part: []const u8) void {
-            // Own the bytes we send across the channel.
-            const buf = self.allocator.alloc(u8, part.len) catch return;
-            @memcpy(buf, part);
-
-            // Ignore send errors (e.g., receiver already closed) to keep the worker resilient.
-            _ = self.outbox.send(.{ .Partial = .{ .text = buf } }) catch {
-                self.allocator.free(buf);
-            };
-        }
-
-        /// Non-capturing callback for the full response.
-        pub fn onComplete(self: *Handler, full: []const u8) void {
-            const buf = self.allocator.alloc(u8, full.len) catch return;
-            @memcpy(buf, full);
-
-            _ = self.outbox.send(.{ .Complete = .{ .text = buf } }) catch {
-                self.allocator.free(buf);
-            };
-        }
-    };
-
     /// Worker entrypoint. Consumes commands until the inbox is closed.
     pub fn work(self: *ResponderContext, inbox: Channel(Command).Receiver, outbox: Channel(Result).Sender) void {
-        var handler = Handler{
-            .allocator = self.allocator,
-            .outbox = outbox,
-            .ctx = self.ctx,
-            .sampler = self.sampler,
-        };
-
-        // Specialize the pipeline with our callbacks.
-        const pipeline = llama.Pipeline(Handler){
-            .handler = &handler,
+        // Create the pipeline with the new iterator-based interface
+        const pipeline = llama.Pipeline{
             .allocator = self.allocator,
             .ctx = self.ctx,
             .sampler = self.sampler,
-            .max_tokens = 256, // default; per-request overrides via Command.Generate
         };
 
         // Drain commands.
         while (inbox.next()) |cmd| {
             switch (cmd) {
                 .Generate => |g| {
-                    // Best-effort error reporting to the receiver.
-                    pipeline.generate(g.prompt) catch |err| {
+                    // Use the new iterator-based generation
+                    var iterator = pipeline.generate(g.prompt) catch |err| {
                         // Emit an error and continue processing subsequent commands.
-                        // We do not close the outbox here; lifecycle is owned by Actor.
                         _ = outbox.send(.{
                             .Error = .{ .message = std.fmt.allocPrint(
                                 self.allocator,
@@ -92,7 +53,34 @@ pub const ResponderContext = struct {
                                 .{err},
                             ) catch "generate failed" },
                         }) catch {};
+                        continue;
                     };
+                    defer iterator.deinit();
+
+                    // Synchronously iterate through the generated pieces
+                    while (iterator.next() catch null) |piece| {
+                        // Own the bytes we send across the channel
+                        const buf = self.allocator.alloc(u8, piece.len) catch break;
+                        @memcpy(buf, piece);
+
+                        // Send partial result
+                        _ = outbox.send(.{ .Partial = .{ .text = buf } }) catch {
+                            self.allocator.free(buf);
+                            break;
+                        };
+                    }
+
+                    // Send complete result with the full accumulated text
+                    const full_text = iterator.full();
+                    if (full_text.len > 0) {
+                        const buf = self.allocator.alloc(u8, full_text.len) catch continue;
+                        @memcpy(buf, full_text);
+                        _ = outbox.send(.{ .Complete = .{ .text = buf } }) catch {
+                            self.allocator.free(buf);
+                        };
+                    } else {
+                        _ = outbox.send(.{ .Complete = .{ .text = &[_]u8{} } }) catch {};
+                    }
                 },
             }
         }

@@ -52,7 +52,7 @@ pub fn main() !void {
     var model = try loader.load();
     defer model.deinit();
 
-    var ctx = try llama.Context.init(&model, n_ctx);
+    var ctx = try llama.Context.init(&model, .{});
     defer ctx.deinit();
 
     var sampler = try llama.Sampler.default();
@@ -81,9 +81,6 @@ pub fn main() !void {
         } else {
             try stdout.print("\nuser> ", .{});
         }
-
-        // Flush via the owner, not the AnyWriter vtable
-        // try stdout.flush();
 
         // Read one logical line (EOF -> exit)
         const line = try stdin.readUntilDelimiterAlloc(A, '\n', 4096);
