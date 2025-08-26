@@ -37,8 +37,8 @@
             .hash = "llama-0.0.0-CrQ6XQn4YQTeKqnAc306jxSzac0erRBTkr1wivAGvoYM",
         },
         .phasor_actor = .{
-            .url = "git+https://github.com/b33j0r/phasor-actor#8c1e4f909b796c9e0fc6d5265c9fcb01161a9275",
-            .hash = "phasor_actor-0.0.0-u96lFkZxAADUPoHgRX0GwOZ-k6rm-ldMsMjEvPtOKCIV",
+            .url = "git+https://github.com/b33j0r/phasor-actor#e4e27dd8275fac501af54ed72eedb7545139f796",
+            .hash = "phasor_actor-0.0.0-u96lFi90AACnfY-zgzXml2PvdTOQSaF2G1aQ8tQaGSpN",
         },
     },
     .paths = .{

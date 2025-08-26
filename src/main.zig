@@ -61,7 +61,7 @@ pub fn main() !void {
         .ctx = &ctx,
         .sampler = &sampler,
     };
-    var resp_actor = llama.ResponderActor.init(A, llama.ResponderContext.work);
+    var resp_actor = llama.ResponderActor.init(A);
     var actor_handle = try resp_actor.spawn(&responder_ctx, 16, 16);
     defer actor_handle.deinit();
 

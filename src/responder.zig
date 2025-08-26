@@ -23,7 +23,7 @@ pub const Result = union(enum) {
     },
 };
 
-pub const ResponderActor = Actor(*ResponderContext, Command, Result);
+pub const ResponderActor = Actor(ResponderContext, Command, Result);
 
 pub const ResponderContext = struct {
     allocator: std.mem.Allocator,
